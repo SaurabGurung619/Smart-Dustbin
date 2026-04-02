@@ -1,0 +1,125 @@
+#include <Servo.h>
+
+// Ultrasonic Pins
+#define TRIG_PIN 9
+#define ECHO_PIN 10
+
+// Moisture Sensor
+#define MOISTURE_PIN A0
+
+// Servos
+#define BIO_SERVO_PIN 6
+#define NONBIO_SERVO_PIN 7
+
+// Thresholds
+#define DIST_THRESHOLD 15     // cm
+#define MOISTURE_THRESHOLD 500
+
+// Objects
+Servo bioServo;
+Servo nonBioServo;
+
+// Variables
+long duration;
+int distance;
+int moistureValue;
+
+// Function: Get Distance
+int getDistance() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  duration = pulseIn(ECHO_PIN, HIGH);
+  int dist = duration * 0.034 / 2;
+  return dist;
+}
+
+// Function: Smooth Servo Movement
+void moveServoSmooth(Servo &servo, int startPos, int endPos) {
+  if (startPos < endPos) {
+    for (int pos = startPos; pos <= endPos; pos++) {
+      servo.write(pos);
+      delay(10);
+    }
+  } else {
+    for (int pos = startPos; pos >= endPos; pos--) {
+      servo.write(pos);
+      delay(10);
+    }
+  }
+}
+
+// Function: Read Moisture (Average Filtering)
+int getMoisture() {
+  int total = 0;
+  for (int i = 0; i < 10; i++) {
+    total += analogRead(MOISTURE_PIN);
+    delay(5);
+  }
+  return total / 10;
+}
+
+// Function: Open Bio Lid
+void openBioLid() {
+  Serial.println("Biodegradable Waste Detected");
+  moveServoSmooth(bioServo, 0, 90);
+  delay(3000);
+  moveServoSmooth(bioServo, 90, 0);
+}
+
+// Function: Open Non-Bio Lid
+void openNonBioLid() {
+  Serial.println("Non-Biodegradable Waste Detected");
+  moveServoSmooth(nonBioServo, 0, 90);
+  delay(3000);
+  moveServoSmooth(nonBioServo, 90, 0);
+}
+
+void setup() {
+  Serial.begin(9600);
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  bioServo.attach(BIO_SERVO_PIN);
+  nonBioServo.attach(NONBIO_SERVO_PIN);
+
+  bioServo.write(0);
+  nonBioServo.write(0);
+
+  Serial.println("Smart Waste Segregation System Started...");
+}
+
+void loop() {
+
+  // Get sensor values
+  distance = getDistance();
+  moistureValue = getMoisture();
+
+  // Display values
+  Serial.print("Distance: ");
+  Serial.print(distance);
+  Serial.print(" cm | Moisture: ");
+  Serial.println(moistureValue);
+
+  // Check if object is near
+  if (distance > 0 && distance < DIST_THRESHOLD) {
+
+    Serial.println("Object Detected!");
+
+    // Decide waste type
+    if (moistureValue > MOISTURE_THRESHOLD) {
+      openBioLid();
+    } else {
+      openNonBioLid();
+    }
+
+    delay(2000); // Prevent repeated triggering
+  }
+
+  delay(300);
+}
